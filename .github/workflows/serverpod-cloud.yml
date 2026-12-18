@@ -1,0 +1,170 @@
+name: Shopping Cart CI and Serverpod Cloud
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy to Serverpod Cloud after CI passes.
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that local secrets are not tracked
+        shell: bash
+        run: |
+          if git ls-files --error-unmatch server/config/passwords.yaml >/dev/null 2>&1; then
+            echo "::error::server/config/passwords.yaml must not be committed."
+            exit 1
+          fi
+          git check-ignore --quiet server/config/passwords.yaml
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build static frontend
+        run: npm run build
+        env:
+          NEXT_PUBLIC_SERVERPOD_API_URL: /api/v1
+
+      - name: Copy exported frontend into Serverpod assets
+        shell: bash
+        run: |
+          test -s out/index.html
+          rm -rf server/assets/web
+          mkdir -p server/assets/web
+          cp -a out/. server/assets/web/
+
+      - name: Validate frontend export and Serverpod assets
+        shell: bash
+        run: |
+          test -s server/assets/web/index.html
+          test -s server/assets/web/orders/index.html
+          for product_id in 1 2 3 4 5 6; do
+            test -s "server/assets/web/products/${product_id}/index.html"
+          done
+          test -s server/assets/web/machines/1.png
+          find server/assets/web/_next -type f \( -name '*.js' -o -name '*.css' \) -print -quit | grep -q .
+          if grep -R -Fq 'localhost:8082' server/assets/web/_next; then
+            echo "::error::The exported frontend still points at localhost."
+            exit 1
+          fi
+
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 3.13.3
+
+      - name: Install Serverpod CLI 4.2.0
+        shell: bash
+        run: |
+          dart pub global activate serverpod_cli 4.2.0
+          echo "${HOME}/.pub-cache/bin" >> "$GITHUB_PATH"
+          serverpod version
+
+      - name: Resolve backend dependencies
+        working-directory: server
+        run: dart pub get
+
+      - name: Generate Serverpod protocol
+        working-directory: server
+        run: serverpod generate
+
+      - name: Analyze Serverpod backend
+        working-directory: server
+        run: dart analyze
+
+      - name: Compile Serverpod backend
+        working-directory: server
+        run: dart compile exe bin/main.dart -o "$RUNNER_TEMP/shopping-cart-server"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shopping-cart-server-web
+          path: server/assets/web
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    needs: verify
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy == true }}
+    runs-on: ubuntu-latest
+    environment:
+      name: serverpod-cloud
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: shopping-cart-server-web
+          path: server/assets/web
+
+      - name: Check that local secrets are not tracked
+        shell: bash
+        run: |
+          if git ls-files --error-unmatch server/config/passwords.yaml >/dev/null 2>&1; then
+            echo "::error::server/config/passwords.yaml must not be committed."
+            exit 1
+          fi
+
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 3.13.3
+
+      - name: Install Serverpod CLI 4.2.0
+        shell: bash
+        run: |
+          dart pub global activate serverpod_cli 4.2.0
+          echo "${HOME}/.pub-cache/bin" >> "$GITHUB_PATH"
+          serverpod version
+
+      - name: Resolve backend dependencies
+        working-directory: server
+        run: dart pub get
+
+      - name: Generate Serverpod protocol
+        working-directory: server
+        run: serverpod generate
+
+      - name: Preview and validate Serverpod Cloud package
+        working-directory: server
+        env:
+          SERVERPOD_CLOUD_TOKEN: ${{ secrets.SERVERPOD_CLOUD_TOKEN }}
+        shell: bash
+        run: |
+          if [[ ! -f scloud.yaml ]]; then
+            echo "::error::server/scloud.yaml is missing. Create or link the Cloud project first."
+            exit 1
+          fi
+          serverpod cloud deploy --wet-run --show-files | tee "$RUNNER_TEMP/serverpod-cloud-package.txt"
+          for asset_path in \
+            assets/web/index.html \
+            assets/web/orders/index.html \
+            assets/web/products/1/index.html \
+            assets/web/products/6/index.html \
+            assets/web/_next \
+            assets/web/machines/1.png; do
+            if ! grep -Fq "$asset_path" "$RUNNER_TEMP/serverpod-cloud-package.txt"; then
+              echo "::error::Serverpod Cloud package is missing $asset_path."
+              exit 1
+            fi
+          done
+
+      - uses: serverpod/serverpod_cloud_deploy@v1
+        with:
+          token: ${{ secrets.SERVERPOD_CLOUD_TOKEN }}
+          project_dir: ./server

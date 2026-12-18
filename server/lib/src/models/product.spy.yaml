@@ -1,0 +1,13 @@
+class: Product
+table: product
+serverOnly: true
+fields:
+  productCode: int
+  name: String
+  price: int
+  imageUrl: String
+  description: String
+indexes:
+  product_product_code_idx:
+    fields: productCode
+    unique: true

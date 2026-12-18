@@ -1,0 +1,11 @@
+class: ShopOrder
+table: shop_order
+serverOnly: true
+fields:
+  cartId: String
+  total: int
+  createdAt: DateTime
+  items: List<ShopOrderItem>?, relation(name=order_items)
+indexes:
+  shop_order_cart_created_idx:
+    fields: cartId, createdAt

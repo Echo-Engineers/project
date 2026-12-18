@@ -1,0 +1,13 @@
+class: ShopOrderItem
+table: shop_order_item
+serverOnly: true
+fields:
+  orderId: int, relation(name=order_items, parent=shop_order)
+  productCode: int
+  productName: String
+  unitPrice: int
+  quantity: int
+  imageUrl: String
+indexes:
+  shop_order_item_order_idx:
+    fields: orderId

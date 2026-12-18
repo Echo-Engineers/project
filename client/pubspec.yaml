@@ -1,0 +1,10 @@
+name: shopping_cart_client
+description: Generated Serverpod protocol client; the storefront uses REST.
+publish_to: none
+version: 1.0.0
+
+environment:
+  sdk: ^3.13.3
+
+dependencies:
+  serverpod_client: 4.2.0

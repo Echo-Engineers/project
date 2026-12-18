@@ -1,0 +1,11 @@
+class: CartItem
+table: cart_item
+serverOnly: true
+fields:
+  cartId: String
+  productCode: int
+  quantity: int
+indexes:
+  cart_item_cart_product_idx:
+    fields: cartId, productCode
+    unique: true
