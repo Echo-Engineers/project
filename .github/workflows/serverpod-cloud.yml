@@ -172,7 +172,7 @@ jobs:
           fi
           serverpod cloud deploy --wet-run --show-files | tee "$RUNNER_TEMP/serverpod-cloud-package.txt"
           for asset_path in \
-            assets/web/index.html \
+            assets/web/Page/index.html \
             assets/web/orders/index.html \
             assets/web/products/1/index.html \
             assets/web/products/6/index.html \
