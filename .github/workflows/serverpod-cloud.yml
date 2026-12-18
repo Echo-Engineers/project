@@ -171,18 +171,41 @@ jobs:
             exit 1
           fi
           serverpod cloud deploy --wet-run --show-files | tee "$RUNNER_TEMP/serverpod-cloud-package.txt"
-          for asset_path in \
-            assets/web/Page/index.html \
-            assets/web/orders/index.html \
-            assets/web/products/1/index.html \
-            assets/web/products/6/index.html \
-            assets/web/_next \
-            assets/web/machines/1.png; do
-            if ! grep -Fq "$asset_path" "$RUNNER_TEMP/serverpod-cloud-package.txt"; then
-              echo "::error::Serverpod Cloud package is missing $asset_path."
-              exit 1
-            fi
-          done
+          python3 - "$RUNNER_TEMP/serverpod-cloud-package.txt" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          ansi_escape = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+          paths = set()
+          parents = []
+          for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
+              line = ansi_escape.sub("", line)
+              marker = line.find(chr(0x2500) + " ")
+              if marker < 0:
+                  continue
+              prefix = line[:marker - 1]
+              if len(prefix) % 3:
+                  continue
+              depth = len(prefix) // 3
+              name = line[marker + 2:].strip()
+              parents = parents[:depth]
+              parents.append(name)
+              paths.add("/".join(parents))
+
+          required = {
+              "assets/web/index.html",
+              "assets/web/orders/index.html",
+              "assets/web/products/1/index.html",
+              "assets/web/products/6/index.html",
+              "assets/web/_next",
+              "assets/web/machines/1.png",
+          }
+          missing = sorted(required - paths)
+          if missing:
+              print("::error::Serverpod Cloud package is missing: " + ", ".join(missing))
+              sys.exit(1)
+          PY
 
       - uses: serverpod/serverpod_cloud_deploy@v1
         with:
