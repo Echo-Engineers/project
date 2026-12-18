@@ -90,7 +90,7 @@ jobs:
 
       - name: Compile Serverpod backend
         working-directory: server
-        run: dart compile exe bin/main.dart -o "$RUNNER_TEMP/shopping-cart-server"
+        run: dart build cli --target=bin/main.dart --output="$RUNNER_TEMP/shopping-cart-server"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -140,14 +140,34 @@ jobs:
         working-directory: server
         run: serverpod generate
 
-      - name: Preview and validate Serverpod Cloud package
+      - name: Link Serverpod Cloud project
         working-directory: server
         env:
+          SERVERPOD_CLOUD_PROJECT_ID: ${{ vars.SERVERPOD_CLOUD_PROJECT_ID }}
           SERVERPOD_CLOUD_TOKEN: ${{ secrets.SERVERPOD_CLOUD_TOKEN }}
         shell: bash
         run: |
-          if [[ ! -f scloud.yaml ]]; then
-            echo "::error::server/scloud.yaml is missing. Create or link the Cloud project first."
+          if [[ -z "$SERVERPOD_CLOUD_PROJECT_ID" ]]; then
+            echo "::error::Set the SERVERPOD_CLOUD_PROJECT_ID repository variable to the exact Cloud project ID."
+            exit 1
+          fi
+          if [[ -z "$SERVERPOD_CLOUD_TOKEN" ]]; then
+            echo "::error::Set the SERVERPOD_CLOUD_TOKEN repository secret."
+            exit 1
+          fi
+          serverpod cloud project link "$SERVERPOD_CLOUD_PROJECT_ID"
+          test -s scloud.yaml
+          test -f .scloudignore
+
+      - name: Preview and validate Serverpod Cloud package
+        working-directory: server
+        env:
+          SERVERPOD_CLOUD_PROJECT_ID: ${{ vars.SERVERPOD_CLOUD_PROJECT_ID }}
+          SERVERPOD_CLOUD_TOKEN: ${{ secrets.SERVERPOD_CLOUD_TOKEN }}
+        shell: bash
+        run: |
+          if [[ -z "$SERVERPOD_CLOUD_PROJECT_ID" ]]; then
+            echo "::error::Set the SERVERPOD_CLOUD_PROJECT_ID repository variable to the exact Cloud project ID."
             exit 1
           fi
           serverpod cloud deploy --wet-run --show-files | tee "$RUNNER_TEMP/serverpod-cloud-package.txt"
@@ -167,4 +187,5 @@ jobs:
       - uses: serverpod/serverpod_cloud_deploy@v1
         with:
           token: ${{ secrets.SERVERPOD_CLOUD_TOKEN }}
+          project_id: ${{ vars.SERVERPOD_CLOUD_PROJECT_ID }}
           project_dir: ./server

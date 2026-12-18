@@ -51,10 +51,12 @@ The [Serverpod Cloud workflow](./.github/workflows/serverpod-cloud.yml) builds t
 
 Before deploying:
 
-1. Create a Serverpod Cloud project in the Cloud console and enable its managed database.
-2. Link this server package to that project with `serverpod cloud project link <project-id>` from `server/`. Run the command in a Dart-enabled hosted environment if you do not want Dart locally. It creates `server/scloud.yaml` and `server/.scloudignore`. Commit these files; the project ID is not a secret. The `serverpod cloud launch` command also performs an initial deployment, so it is not used by this disabled-by-default workflow.
-3. Add a repository Actions secret named `SERVERPOD_CLOUD_TOKEN`. The workflow uses it only for package preview and deployment. Keep database passwords and local `server/config/passwords.yaml` out of Git; configure runtime secrets in Serverpod Cloud.
-4. Put the Shopping Cart project contents at the root of the GitHub repository so `.github/workflows/serverpod-cloud.yml` is discovered by GitHub Actions.
+1. Create the Serverpod Cloud project and enable its managed database. Copy its exact **Project ID** from the console; do not assume the display name is the ID.
+2. In GitHub **Settings → Secrets and variables → Actions**, add:
+   - Repository secret `SERVERPOD_CLOUD_TOKEN`, created from the Serverpod Cloud console's account **Security → Create token** page. The token is only shown once.
+   - Repository variable `SERVERPOD_CLOUD_PROJECT_ID`, set to the exact Project ID copied from the Cloud console. This ID is not a secret.
+3. When manually dispatched with `deploy=true`, the workflow runs `serverpod cloud project link "$SERVERPOD_CLOUD_PROJECT_ID"` from `server/`. This creates `server/scloud.yaml` and `server/.scloudignore` on the hosted runner, then previews the package before the official Cloud deploy action. Neither file needs to be committed for this workflow because the action also receives `project_id` and `project_dir`.
+4. Configure the `serverpod-cloud` GitHub environment with required reviewers if a second approval is desired. Keep database passwords and local `server/config/passwords.yaml` out of Git; configure runtime secrets in Serverpod Cloud.
 
 The Serverpod CLI and Dart SDK are installed only on the hosted runner; no local Flutter or Dart installation is needed for this workflow.
 
